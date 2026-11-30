@@ -57,6 +57,7 @@
 - `base58` module (`encode` / `decode`、base58btc)
 
 ### Changed
+- 依存: alice-sign の要求を 0.2 にした (ed25519-dalek 3 / curve25519-dalek 5.1.0、RUSTSEC-2026-0620 の版を外す) 署名・公開鍵の bytes は alice-sign 側の golden で 0.1 と同じ
 - `enrollment`: 券と要求の符号化と読み出しで panic しない subject は作る時に長さの欄 (u16) に収まることを確かめた型で持ち、固定長の欄は無ければ `EnrollmentError::Malformed("field")` を返す (本番 code の `expect` を 2 つ減らす、no-panic の数は 28 に戻る) 長さの上限 (`MAX_SUBJECT_LEN` 255 byte) を 1 byte 超える subject の券は `InvalidSubject` で拒む試験を足す
 - `DelegatedRevocations` の保存: 証明書と一覧の長さの欄 (u16 / u32) に収まるかを `accept` と `from_bytes` / `restore` で確かめ、収まらない時は `Malformed("certificate length")` / `Malformed("list length")` で拒む (保持中は変わらない) `to_bytes` は確かめた長さと符号化を写すだけで、panic する箇所を持たない 読み込みの固定長の欄は短い時に `Malformed` を返す 試験 (鍵の無い digest を付け直して本体を 1 byte ずつ切った全部を拒む) を足した
 - feature `recovery`: `master_recovery` の内部で seed を 32 byte に写した複製を使い終わりに消す (`zeroize`、alice-crypto 経由で既に build に入っている crate) 呼び出し側の seed は既に消える buffer
