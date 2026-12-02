@@ -37,24 +37,24 @@ const CONTEXT: &[u8] = b"example-test/artifact/v1";
 /// A test fixture, never a production key: one master that signs both a person's devices and a
 /// service (the reuse the separation must survive)
 fn master() -> KeyPair {
-    KeyPair::from_seed([0x5a; 32])
+    KeyPair::from_seed(&[0x5a; 32])
 }
 
 /// A test fixture: the service's signing key
 fn service_key() -> KeyPair {
-    KeyPair::from_seed([0x11; 32])
+    KeyPair::from_seed(&[0x11; 32])
 }
 
 /// A test fixture: a device key of the person
 fn device_key() -> KeyPair {
-    KeyPair::from_seed([0x22; 32])
+    KeyPair::from_seed(&[0x22; 32])
 }
 
 fn service_cert() -> DeviceCert {
     issue_service_cert(
         &master(),
         SERVICE,
-        service_key().public().0,
+        *service_key().public().as_bytes(),
         NOISE,
         ISSUED_AT,
         NOT_AFTER,
@@ -67,7 +67,7 @@ fn person_cert() -> DeviceCert {
     DeviceCert::issue(
         &m,
         &Did::key_ed25519(&m.public()),
-        device_key().public().0,
+        *device_key().public().as_bytes(),
         NOISE,
         ISSUED_AT,
         NOT_AFTER,
@@ -91,7 +91,7 @@ fn device_cert_issue_refuses_the_reserved_method_whatever_the_id() {
         let r = DeviceCert::issue(
             &master(),
             &subject,
-            service_key().public().0,
+            *service_key().public().as_bytes(),
             NOISE,
             ISSUED_AT,
             NOT_AFTER,
@@ -132,7 +132,7 @@ fn device_cert_verify_refuses_a_service_certificate() {
 #[test]
 fn the_reserved_subject_is_checked_after_the_signature() {
     // another master: the issuer check answers first, so an unsigned claim of the subject is not read
-    let other = KeyPair::from_seed([0x77; 32]);
+    let other = KeyPair::from_seed(&[0x77; 32]);
     assert_eq!(
         service_cert().verify(&other.public(), NOW),
         Err(DeviceCertError::IssuerMismatch)
@@ -198,7 +198,7 @@ fn hand_card(m: &KeyPair, certs: &[DeviceCert]) -> Vec<u8> {
     let mut body = vec![CONTACT_CARD_VERSION];
     body.extend_from_slice(&u16::try_from(subject.len()).unwrap().to_be_bytes());
     body.extend_from_slice(subject.as_bytes());
-    body.extend_from_slice(&m.public().0);
+    body.extend_from_slice(m.public().as_bytes());
     body.extend_from_slice(&ISSUED_AT.to_be_bytes());
     body.push(u8::try_from(certs.len()).unwrap());
     for c in certs {
@@ -252,7 +252,7 @@ fn methods_near_the_reserved_one_are_person_methods_and_never_services() {
         let c = DeviceCert::issue(
             &master(),
             &subject,
-            service_key().public().0,
+            *service_key().public().as_bytes(),
             NOISE,
             ISSUED_AT,
             NOT_AFTER,

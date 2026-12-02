@@ -293,7 +293,7 @@ impl EnrollmentTicket {
         let subject = Subject::new(subject)?;
         let mut ticket = Self {
             subject,
-            master_public: master.public().0,
+            master_public: *master.public().as_bytes(),
             ticket_id,
             issued_at,
             not_after,
@@ -354,8 +354,8 @@ impl EnrollmentTicket {
         if ticket.not_after - ticket.issued_at > ENROLLMENT_TICKET_MAX_LIFETIME_SECS {
             return Err(EnrollmentError::LifetimeTooLong);
         }
-        if !PublicKey(ticket.master_public)
-            .verify_strict(&ticket.signed_message(), &Signature(ticket.signature))
+        if !PublicKey::from_bytes(&ticket.master_public)
+            .is_ok_and(|k| k.verify_strict(&ticket.signed_message(), &Signature(ticket.signature)))
         {
             return Err(EnrollmentError::BadSignature);
         }
@@ -454,7 +454,7 @@ impl EnrollmentRequest {
             subject: ticket.subject.clone(),
             master_public: ticket.master_public,
             ticket_id: ticket.ticket_id,
-            device_public: device.public().0,
+            device_public: *device.public().as_bytes(),
             noise_static,
             requested_at,
             signature: [0; 64],
@@ -510,9 +510,9 @@ impl EnrollmentRequest {
         if request.to_bytes() != bytes {
             return Err(EnrollmentError::Malformed("not the canonical encoding"));
         }
-        if !PublicKey(request.device_public)
-            .verify_strict(&request.signed_message(), &Signature(request.signature))
-        {
+        if !PublicKey::from_bytes(&request.device_public).is_ok_and(|k| {
+            k.verify_strict(&request.signed_message(), &Signature(request.signature))
+        }) {
             return Err(EnrollmentError::BadSignature);
         }
         Ok(request)
@@ -555,9 +555,10 @@ impl EnrollmentRequest {
     /// [`EnrollmentError::Cert`] with [`DeviceCert::verify`]'s error, then
     /// [`EnrollmentError::GrantMismatch`] naming the first differing part
     pub fn accept_grant(&self, grant: &DeviceCert, now: u64) -> Result<(), EnrollmentError> {
-        grant
-            .verify(&PublicKey(self.master_public), now)
-            .map_err(EnrollmentError::Cert)?;
+        // (a master key that is not a valid public key verifies no grant)
+        let master = PublicKey::from_bytes(&self.master_public)
+            .map_err(|_| EnrollmentError::Cert(DeviceCertError::BadSignature))?;
+        grant.verify(&master, now).map_err(EnrollmentError::Cert)?;
         if grant.subject() != &self.subject.did {
             return Err(EnrollmentError::GrantMismatch("subject"));
         }
@@ -660,7 +661,7 @@ impl EnrollmentDesk {
     #[must_use]
     pub fn new(master: PublicKey) -> Self {
         Self {
-            master_public: master.0,
+            master_public: *master.as_bytes(),
             spent: SpentIds::default(),
             mismatches: std::collections::BTreeMap::new(),
         }
@@ -737,7 +738,9 @@ impl EnrollmentDesk {
         not_after: u64,
     ) -> Result<DeviceCert, EnrollmentError> {
         let (ticket, request) = (&confirmed.ticket, &confirmed.request);
-        if master.public().0 != self.master_public || ticket.master_public != self.master_public {
+        if *master.public().as_bytes() != self.master_public
+            || ticket.master_public != self.master_public
+        {
             return Err(EnrollmentError::WrongMaster);
         }
         ticket.verify(now)?;

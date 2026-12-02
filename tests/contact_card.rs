@@ -32,7 +32,7 @@ fn unhex(s: &str) -> Vec<u8> {
 }
 
 fn master() -> KeyPair {
-    KeyPair::from_seed([7; 32])
+    KeyPair::from_seed(&[7; 32])
 }
 
 fn subject_of(k: &KeyPair) -> Did {
@@ -100,7 +100,7 @@ fn an_issued_card_is_the_reference_bytes_text_and_short_code() {
     assert!(card.to_text().starts_with(CONTACT_CARD_TEXT_PREFIX));
     assert_eq!(card.short_code(), SHORT_CODE);
     assert_eq!(card.subject().to_string(), SUBJECT);
-    assert_eq!(card.master_public(), &master().public().0);
+    assert_eq!(card.master_public(), master().public().as_bytes());
     assert_eq!(card.issued_at(), ISSUED_AT);
     assert_eq!(card.device_certs(), certs().as_slice());
     assert!(card.revocations().is_none());
@@ -121,12 +121,12 @@ fn the_reference_bytes_and_text_decode_and_verify() {
 #[test]
 fn a_subject_that_is_not_the_did_key_of_the_master_is_refused() {
     let m = master();
-    let other = KeyPair::from_seed([8; 32]);
+    let other = KeyPair::from_seed(&[8; 32]);
     let named = signed_card(
         &m,
         CONTACT_CARD_CONTEXT,
         "did:alice:jane",
-        &m.public().0,
+        m.public().as_bytes(),
         &cert_bytes(),
         b"",
     );
@@ -138,7 +138,7 @@ fn a_subject_that_is_not_the_did_key_of_the_master_is_refused() {
         &m,
         CONTACT_CARD_CONTEXT,
         &subject_of(&other).to_string(),
-        &m.public().0,
+        m.public().as_bytes(),
         &cert_bytes(),
         b"",
     );
@@ -155,7 +155,7 @@ fn a_signature_under_another_context_is_refused() {
         &m,
         DEVICE_CERT_CONTEXT,
         SUBJECT,
-        &m.public().0,
+        m.public().as_bytes(),
         &cert_bytes(),
         b"",
     );
@@ -183,7 +183,7 @@ fn every_one_byte_change_is_refused() {
 #[test]
 fn a_certificate_of_another_master_is_refused() {
     let m = master();
-    let other = KeyPair::from_seed([8; 32]);
+    let other = KeyPair::from_seed(&[8; 32]);
     let mixed = vec![cert(&m, 9, 0x4e), cert(&other, 10, 0x4f)];
     assert_eq!(
         ContactCard::issue(&m, &mixed, None, ISSUED_AT),
@@ -194,7 +194,7 @@ fn a_certificate_of_another_master_is_refused() {
         &m,
         CONTACT_CARD_CONTEXT,
         SUBJECT,
-        &m.public().0,
+        m.public().as_bytes(),
         &bytes,
         b"",
     );
@@ -217,7 +217,7 @@ fn a_revoked_device_is_not_carried() {
         &m,
         CONTACT_CARD_CONTEXT,
         SUBJECT,
-        &m.public().0,
+        m.public().as_bytes(),
         &cert_bytes(),
         &list.to_bytes(),
     );
@@ -236,7 +236,7 @@ fn a_revoked_device_is_not_carried() {
 #[test]
 fn a_revocation_list_of_another_master_is_refused() {
     let m = master();
-    let other = KeyPair::from_seed([8; 32]);
+    let other = KeyPair::from_seed(&[8; 32]);
     let list = RevocationList::issue(&other, 1, ISSUED_AT, &[]).unwrap();
     assert_eq!(
         ContactCard::issue(&m, &certs(), Some(&list), ISSUED_AT),
@@ -275,7 +275,14 @@ fn the_number_of_certificates_is_bounded() {
         Err(ContactCardError::TooManyCerts(MAX_CARD_CERTS + 1))
     );
     ContactCard::issue(&m, &many[..MAX_CARD_CERTS], None, ISSUED_AT).unwrap();
-    let none = signed_card(&m, CONTACT_CARD_CONTEXT, SUBJECT, &m.public().0, &[], b"");
+    let none = signed_card(
+        &m,
+        CONTACT_CARD_CONTEXT,
+        SUBJECT,
+        m.public().as_bytes(),
+        &[],
+        b"",
+    );
     assert_eq!(
         ContactCard::from_bytes(&none),
         Err(ContactCardError::NoCerts)

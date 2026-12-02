@@ -26,7 +26,7 @@ fn unhex(s: &str) -> Vec<u8> {
 }
 
 fn master() -> KeyPair {
-    KeyPair::from_seed([7; 32])
+    KeyPair::from_seed(&[7; 32])
 }
 
 fn invite() -> Invite {
@@ -60,7 +60,7 @@ fn an_issued_invite_is_the_reference_bytes_and_text() {
     assert_eq!(inv.to_text(), INVITE_TEXT.trim());
     assert!(inv.to_text().starts_with(INVITE_TEXT_PREFIX));
     assert_eq!(inv.issuer(), &Did::key_ed25519(&master().public()));
-    assert_eq!(inv.issuer_public(), &master().public().0);
+    assert_eq!(inv.issuer_public(), master().public().as_bytes());
     assert_eq!(inv.invite_id(), &ID);
     assert_eq!((inv.issued_at(), inv.not_after()), (ISSUED_AT, NOT_AFTER));
     assert_eq!(Invite::from_bytes(&unhex(INVITE_HEX)).unwrap(), inv);
@@ -109,7 +109,7 @@ fn an_invite_is_redeemed_once() {
 
 #[test]
 fn the_redemptions_take_only_their_issuers_invites() {
-    let other = KeyPair::from_seed([8; 32]);
+    let other = KeyPair::from_seed(&[8; 32]);
     let mut r = InviteRedemptions::new(master().public());
     let foreign = Invite::issue(&other, ID, ISSUED_AT, NOT_AFTER).unwrap();
     assert_eq!(
@@ -183,8 +183,8 @@ fn pruning_drops_only_records_whose_invites_have_expired() {
 #[test]
 fn a_subject_that_is_not_the_did_key_of_the_issuer_is_refused() {
     let m = master();
-    let other = KeyPair::from_seed([8; 32]);
-    let named = signed_invite(&m, INVITE_CONTEXT, "did:alice:jane", &m.public().0);
+    let other = KeyPair::from_seed(&[8; 32]);
+    let named = signed_invite(&m, INVITE_CONTEXT, "did:alice:jane", m.public().as_bytes());
     assert_eq!(
         Invite::from_bytes(&named),
         Err(InviteError::SubjectNotDidKey)
@@ -193,7 +193,7 @@ fn a_subject_that_is_not_the_did_key_of_the_issuer_is_refused() {
         &m,
         INVITE_CONTEXT,
         &Did::key_ed25519(&other.public()).to_string(),
-        &m.public().0,
+        m.public().as_bytes(),
     );
     assert_eq!(
         Invite::from_bytes(&foreign),
@@ -206,10 +206,16 @@ fn a_signature_under_another_context_is_refused() {
     let m = master();
     let card_context = alice_identity::contact_card::CONTACT_CARD_CONTEXT;
     let issuer = Did::key_ed25519(&m.public()).to_string();
-    let inv = signed_invite(&m, card_context, &issuer, &m.public().0);
+    let inv = signed_invite(&m, card_context, &issuer, m.public().as_bytes());
     assert_eq!(Invite::from_bytes(&inv), Err(InviteError::BadSignature));
     assert_eq!(
-        Invite::from_bytes(&signed_invite(&m, INVITE_CONTEXT, &issuer, &m.public().0)).unwrap(),
+        Invite::from_bytes(&signed_invite(
+            &m,
+            INVITE_CONTEXT,
+            &issuer,
+            m.public().as_bytes()
+        ))
+        .unwrap(),
         invite()
     );
 }

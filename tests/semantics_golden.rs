@@ -64,18 +64,18 @@ const ISSUED_AT: u64 = 1_800_000_000;
 const NOT_AFTER: u64 = 1_800_086_400;
 
 fn master() -> KeyPair {
-    KeyPair::from_seed([7; 32])
+    KeyPair::from_seed(&[7; 32])
 }
 
 fn device() -> KeyPair {
-    KeyPair::from_seed([9; 32])
+    KeyPair::from_seed(&[9; 32])
 }
 
 fn cert() -> DeviceCert {
     DeviceCert::issue(
         &master(),
         &Did::parse("did:alice:person-1").unwrap(),
-        device().public().0,
+        *device().public().as_bytes(),
         [0x4e; 32],
         ISSUED_AT,
         NOT_AFTER,
@@ -113,9 +113,9 @@ fn signed_claim() {
     let mut claims = ClaimSet::new("did:alice:person-1");
     claims.insert("name", "Alice");
     claims.insert("age", "30");
-    let signed = SignedClaim::issue(&KeyPair::from_seed([5; 32]), claims);
+    let signed = SignedClaim::issue(&KeyPair::from_seed(&[5; 32]), claims);
     let mut bytes = signed.claims.canonical_bytes();
-    bytes.extend_from_slice(&signed.issuer_public.0);
+    bytes.extend_from_slice(signed.issuer_public.as_bytes());
     bytes.extend_from_slice(&signed.signature.0);
     assert_golden(
         "signed claim",
@@ -180,8 +180,8 @@ fn invite() {
 /// SHA-256 of the 64 comparison bytes, computed outside this crate
 #[test]
 fn safety_number_bytes() {
-    let a = KeyPair::from_seed([1; 32]).public();
-    let b = KeyPair::from_seed([2; 32]).public();
+    let a = KeyPair::from_seed(&[1; 32]).public();
+    let b = KeyPair::from_seed(&[2; 32]).public();
     let n = safety_number(&a, &b).unwrap();
     assert_golden(
         "safety number",
@@ -213,7 +213,7 @@ fn enrollment_request() {
     let ticket =
         EnrollmentTicket::issue(&master(), &subject, id, ISSUED_AT, ISSUED_AT + 600).unwrap();
     let request = EnrollmentRequest::new(
-        &KeyPair::from_seed([9; 32]),
+        &KeyPair::from_seed(&[9; 32]),
         &ticket,
         [0x44; 32],
         ISSUED_AT + 60,

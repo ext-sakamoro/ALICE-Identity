@@ -23,13 +23,13 @@ const WINDOW: u64 = DEFAULT_REVOCATION_FRESHNESS_WINDOW_SECS;
 
 /// Test fixtures, never production keys
 fn master() -> KeyPair {
-    KeyPair::from_seed([0x5a; 32])
+    KeyPair::from_seed(&[0x5a; 32])
 }
 fn other_master() -> KeyPair {
-    KeyPair::from_seed([0x5b; 32])
+    KeyPair::from_seed(&[0x5b; 32])
 }
 fn delegate_key(n: u8) -> KeyPair {
-    KeyPair::from_seed([0x20 + n; 32])
+    KeyPair::from_seed(&[0x20 + n; 32])
 }
 fn mpub() -> PublicKey {
     master().public()
@@ -39,7 +39,7 @@ fn mpub() -> PublicKey {
 fn delegate(n: u8, epoch: u64) -> DeviceCert {
     issue_revocation_delegate(
         &master(),
-        delegate_key(n).public().0,
+        *delegate_key(n).public().as_bytes(),
         epoch,
         epoch + REVOCATION_DELEGATE_MAX_LIFETIME_SECS,
     )
@@ -78,7 +78,7 @@ fn refuses_a_delegate_signed_by_another_master() {
     let d = issue_service_cert(
         &other_master(),
         REVOCATION_DELEGATE_SERVICE,
-        delegate_key(1).public().0,
+        *delegate_key(1).public().as_bytes(),
         [0; 32],
         T0,
         T0 + DAY,
@@ -107,14 +107,19 @@ fn refuses_a_delegate_living_seven_days_and_one_second() {
     let long = 7 * DAY + 1;
     // the helper refuses to issue it
     assert_eq!(
-        issue_revocation_delegate(&master(), delegate_key(1).public().0, T0, T0 + long),
+        issue_revocation_delegate(
+            &master(),
+            *delegate_key(1).public().as_bytes(),
+            T0,
+            T0 + long
+        ),
         Err(E::LifetimeTooLong(long))
     );
     // a general service certificate (30-day bound) of that lifetime is refused at accept
     let d = issue_service_cert(
         &master(),
         REVOCATION_DELEGATE_SERVICE,
-        delegate_key(1).public().0,
+        *delegate_key(1).public().as_bytes(),
         [0; 32],
         T0,
         T0 + long,
@@ -126,7 +131,7 @@ fn refuses_a_delegate_living_seven_days_and_one_second() {
     let ok = issue_service_cert(
         &master(),
         REVOCATION_DELEGATE_SERVICE,
-        delegate_key(1).public().0,
+        *delegate_key(1).public().as_bytes(),
         [0; 32],
         T0,
         T0 + 7 * DAY,
@@ -146,7 +151,7 @@ fn refuses_a_delegate_with_a_non_zero_noise_key() {
             let d = issue_service_cert(
                 &master(),
                 REVOCATION_DELEGATE_SERVICE,
-                delegate_key(1).public().0,
+                *delegate_key(1).public().as_bytes(),
                 noise,
                 T0,
                 T0 + DAY,
@@ -166,7 +171,7 @@ fn refuses_a_delegate_for_another_service() {
     let d = issue_service_cert(
         &master(),
         "relay",
-        delegate_key(1).public().0,
+        *delegate_key(1).public().as_bytes(),
         [0; 32],
         T0,
         T0 + DAY,
@@ -500,7 +505,7 @@ fn other_master_is_refused_once_one_is_kept() {
     let d = issue_service_cert(
         &other_master(),
         REVOCATION_DELEGATE_SERVICE,
-        delegate_key(3).public().0,
+        *delegate_key(3).public().as_bytes(),
         [0; 32],
         T0 + 1,
         T0 + DAY,
@@ -623,21 +628,25 @@ fn restore_checks_every_signature_from_bytes_does_not() {
     // the forge layout equals to_bytes for an honest state (the oracle of the format)
     let honest = kept_state();
     assert_eq!(
-        forge(mpub().0, honest.delegate().unwrap(), honest.list().unwrap()),
+        forge(
+            *mpub().as_bytes(),
+            honest.delegate().unwrap(),
+            honest.list().unwrap()
+        ),
         honest.to_bytes()
     );
     // a delegate certified by another master, stored as if the master had certified it
     let rogue = issue_service_cert(
         &other_master(),
         REVOCATION_DELEGATE_SERVICE,
-        delegate_key(1).public().0,
+        *delegate_key(1).public().as_bytes(),
         [0; 32],
         T0,
         T0 + DAY,
     )
     .unwrap();
     let l = list(1, 1, T0, &[]);
-    let forged = forge(other_master().public().0, &rogue, &l);
+    let forged = forge(*other_master().public().as_bytes(), &rogue, &l);
     assert!(DelegatedRevocations::from_bytes(&forged).is_ok());
     assert_eq!(
         DelegatedRevocations::restore(&forged, &mpub()).unwrap_err(),
@@ -647,16 +656,16 @@ fn restore_checks_every_signature_from_bytes_does_not() {
     // issuer field of a rogue certificate to the master's key
     let mut cb = rogue.to_bytes();
     let n = cb.len();
-    cb[n - 64 - 32..n - 64].copy_from_slice(&mpub().0);
+    cb[n - 64 - 32..n - 64].copy_from_slice(mpub().as_bytes());
     let relabelled = DeviceCert::from_bytes(&cb).unwrap();
-    let forged = forge(mpub().0, &relabelled, &l);
+    let forged = forge(*mpub().as_bytes(), &relabelled, &l);
     assert!(DelegatedRevocations::from_bytes(&forged).is_ok());
     assert!(matches!(
         DelegatedRevocations::restore(&forged, &mpub()),
         Err(E::DelegateCert(ServiceCertError::Cert(_)))
     ));
     // a valid delegate with a list signed by another key
-    let forged = forge(mpub().0, &delegate(1, T0), &list(2, 1, T0, &[]));
+    let forged = forge(*mpub().as_bytes(), &delegate(1, T0), &list(2, 1, T0, &[]));
     assert!(DelegatedRevocations::from_bytes(&forged).is_ok());
     assert_eq!(
         DelegatedRevocations::restore(&forged, &mpub()).unwrap_err(),
@@ -667,7 +676,7 @@ fn restore_checks_every_signature_from_bytes_does_not() {
     let last = lb.len() - 1;
     lb[last] ^= 1;
     let bad = RevocationList::from_bytes(&lb).unwrap();
-    let forged = forge(mpub().0, &delegate(1, T0), &bad);
+    let forged = forge(*mpub().as_bytes(), &delegate(1, T0), &bad);
     assert!(DelegatedRevocations::from_bytes(&forged).is_ok());
     assert_eq!(
         DelegatedRevocations::restore(&forged, &mpub()).unwrap_err(),
@@ -677,13 +686,13 @@ fn restore_checks_every_signature_from_bytes_does_not() {
     let noisy = issue_service_cert(
         &master(),
         REVOCATION_DELEGATE_SERVICE,
-        delegate_key(1).public().0,
+        *delegate_key(1).public().as_bytes(),
         [9; 32],
         T0,
         T0 + DAY,
     )
     .unwrap();
-    let forged = forge(mpub().0, &noisy, &l);
+    let forged = forge(*mpub().as_bytes(), &noisy, &l);
     assert_eq!(
         DelegatedRevocations::restore(&forged, &mpub()).unwrap_err(),
         E::NotAZeroNoiseKey
@@ -691,13 +700,13 @@ fn restore_checks_every_signature_from_bytes_does_not() {
     let relay = issue_service_cert(
         &master(),
         "relay",
-        delegate_key(1).public().0,
+        *delegate_key(1).public().as_bytes(),
         [0; 32],
         T0,
         T0 + DAY,
     )
     .unwrap();
-    let forged = forge(mpub().0, &relay, &l);
+    let forged = forge(*mpub().as_bytes(), &relay, &l);
     assert_eq!(
         DelegatedRevocations::restore(&forged, &mpub()).unwrap_err(),
         E::DelegateCert(ServiceCertError::WrongService)
@@ -705,13 +714,13 @@ fn restore_checks_every_signature_from_bytes_does_not() {
     let long = issue_service_cert(
         &master(),
         REVOCATION_DELEGATE_SERVICE,
-        delegate_key(1).public().0,
+        *delegate_key(1).public().as_bytes(),
         [0; 32],
         T0,
         T0 + 7 * DAY + 1,
     )
     .unwrap();
-    let forged = forge(mpub().0, &long, &l);
+    let forged = forge(*mpub().as_bytes(), &long, &l);
     assert_eq!(
         DelegatedRevocations::restore(&forged, &mpub()).unwrap_err(),
         E::LifetimeTooLong(7 * DAY + 1)

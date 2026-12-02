@@ -12,7 +12,7 @@ use alice_identity::cert_revocation::{CertRevocations, RevocationList};
 use alice_identity::device_cert::{DeviceCert, DeviceCertError, DeviceId};
 use alice_identity::device_cert::{MAX_DEVICE_CERT_LEN, MAX_SUBJECT_LEN};
 use alice_identity::did::Did;
-use alice_sign::{KeyPair, PublicKey, Signature};
+use alice_sign::{KeyError, KeyPair, PublicKey};
 
 const ISSUED_AT: u64 = 1_800_000_000;
 const NOT_AFTER: u64 = 1_800_086_400;
@@ -21,11 +21,11 @@ const NOISE: [u8; 32] = [0x4e; 32];
 const CONTEXT: &[u8] = b"alice-mls/artifact/v1";
 
 fn master() -> KeyPair {
-    KeyPair::from_seed([7; 32])
+    KeyPair::from_seed(&[7; 32])
 }
 
 fn device() -> KeyPair {
-    KeyPair::from_seed([8; 32])
+    KeyPair::from_seed(&[8; 32])
 }
 
 fn cert_with(device_public: [u8; 32]) -> DeviceCert {
@@ -42,7 +42,7 @@ fn cert_with(device_public: [u8; 32]) -> DeviceCert {
 }
 
 fn cert() -> DeviceCert {
-    cert_with(device().public().0)
+    cert_with(*device().public().as_bytes())
 }
 
 fn digest() -> PayloadDigest {
@@ -238,7 +238,7 @@ fn a_signature_does_not_move_to_another_certificate_of_the_same_device_key() {
     let other_cert = DeviceCert::issue(
         &master(),
         &Did::parse("did:alice:person-1").unwrap(),
-        device().public().0,
+        *device().public().as_bytes(),
         NOISE,
         ISSUED_AT + 1,
         NOT_AFTER,
@@ -252,7 +252,7 @@ fn a_signature_does_not_move_to_another_certificate_of_the_same_device_key() {
 
 #[test]
 fn signing_needs_the_key_the_certificate_names() {
-    let stranger = KeyPair::from_seed([9; 32]);
+    let stranger = KeyPair::from_seed(&[9; 32]);
     assert_eq!(
         sign_artifact(&stranger, &cert(), CONTEXT, &digest()),
         Err(ArtifactError::KeyMismatch)
@@ -303,7 +303,7 @@ fn the_certificate_is_checked_at_the_verifiers_time_and_against_the_master() {
             not_after: NOT_AFTER
         }))
     );
-    let other_master = KeyPair::from_seed([11; 32]).public();
+    let other_master = KeyPair::from_seed(&[11; 32]).public();
     assert_eq!(
         verify_artifact(
             &s,
@@ -483,10 +483,8 @@ fn a_weak_device_key_is_refused_even_when_the_lax_equation_holds() {
     let weak_cert = cert_with(identity);
     let bytes = expected_bytes(CONTEXT, digest().bytes(), &weak_cert, &sig);
     let forged = ArtifactSignature::from_bytes(&bytes).unwrap();
-    let weak = PublicKey(identity);
-    // the oracle's premise, measured: the lax check accepts, the strict one refuses
-    assert!(weak.verify(&forged.signed_message(), &Signature(sig)));
-    assert!(!weak.verify_strict(&forged.signed_message(), &Signature(sig)));
+    // the key itself is refused as a public key (small order), so nothing verifies under it
+    assert_eq!(PublicKey::from_bytes(&identity), Err(KeyError::SmallOrder));
     assert_eq!(verify(&forged), Err(ArtifactError::BadSignature));
 }
 
@@ -499,7 +497,7 @@ fn the_longest_subject_a_certificate_takes_fits_an_artifact_signature() {
     let longest = DeviceCert::issue(
         &master(),
         &subject,
-        device().public().0,
+        *device().public().as_bytes(),
         NOISE,
         ISSUED_AT,
         NOT_AFTER,
@@ -523,12 +521,12 @@ fn a_signature_does_not_move_to_another_issuers_certificate_for_the_same_key() {
     // and swaps it in: the signature must not follow (its device id differs, as it is derived from
     // the subject)
     let s = signed();
-    let other_master = KeyPair::from_seed([12; 32]);
+    let other_master = KeyPair::from_seed(&[12; 32]);
     let other_subject = Did::parse("did:alice:someone-else").unwrap();
     let foreign = DeviceCert::issue(
         &other_master,
         &other_subject,
-        device().public().0,
+        *device().public().as_bytes(),
         NOISE,
         ISSUED_AT,
         NOT_AFTER,

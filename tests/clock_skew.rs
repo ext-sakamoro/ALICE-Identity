@@ -14,14 +14,14 @@ use alice_sign::KeyPair;
 const NOW: u64 = 1_800_000_000;
 
 fn master() -> KeyPair {
-    KeyPair::from_seed([1; 32])
+    KeyPair::from_seed(&[1; 32])
 }
 
 fn cert(issued_at: u64, not_after: u64) -> DeviceCert {
     DeviceCert::issue(
         &master(),
         &Did::parse("did:alice:skew").unwrap(),
-        KeyPair::from_seed([2; 32]).public().0,
+        *KeyPair::from_seed(&[2; 32]).public().as_bytes(),
         [0x4e; 32],
         issued_at,
         not_after,

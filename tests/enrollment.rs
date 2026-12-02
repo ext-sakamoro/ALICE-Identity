@@ -43,11 +43,11 @@ fn unhex(s: &str) -> Vec<u8> {
 }
 
 fn master() -> KeyPair {
-    KeyPair::from_seed([7; 32])
+    KeyPair::from_seed(&[7; 32])
 }
 
 fn device() -> KeyPair {
-    KeyPair::from_seed([9; 32])
+    KeyPair::from_seed(&[9; 32])
 }
 
 fn subject() -> Did {
@@ -85,7 +85,7 @@ fn signed_request(signer: &KeyPair, subject: &str, device_public: &[u8; 32]) -> 
     let mut body = vec![1];
     body.extend_from_slice(&u16::try_from(s.len()).unwrap().to_be_bytes());
     body.extend_from_slice(s);
-    body.extend_from_slice(&master().public().0);
+    body.extend_from_slice(master().public().as_bytes());
     body.extend_from_slice(&TICKET_ID);
     body.extend_from_slice(device_public);
     body.extend_from_slice(&NOISE);
@@ -104,7 +104,7 @@ fn the_ticket_is_the_reference_ticket() {
     assert_eq!(EnrollmentTicket::from_bytes(&unhex(TICKET_HEX)).unwrap(), t);
     assert_eq!(EnrollmentTicket::from_text(TICKET_TEXT.trim()).unwrap(), t);
     assert_eq!(t.subject(), &subject());
-    assert_eq!(t.master_public(), &master().public().0);
+    assert_eq!(t.master_public(), master().public().as_bytes());
     assert_eq!(t.ticket_id(), &TICKET_ID);
 }
 
@@ -121,7 +121,7 @@ fn the_request_is_the_reference_request_with_its_short_code() {
         EnrollmentRequest::from_text(REQUEST_TEXT.trim()).unwrap(),
         r
     );
-    assert_eq!(r.device_public(), &device().public().0);
+    assert_eq!(r.device_public(), device().public().as_bytes());
     assert_eq!(r.noise_static(), &NOISE);
 }
 
@@ -157,7 +157,7 @@ fn a_ticket_is_used_once() {
     )
     .unwrap();
     let other = EnrollmentRequest::new(
-        &KeyPair::from_seed([10; 32]),
+        &KeyPair::from_seed(&[10; 32]),
         &ticket(),
         NOISE,
         REQUESTED_AT,
@@ -190,13 +190,17 @@ fn a_ticket_is_used_once() {
 #[test]
 fn a_request_not_signed_by_its_device_key_is_refused() {
     // the device key of `device()`, signed by another key: no proof of possession
-    let forged = signed_request(&KeyPair::from_seed([10; 32]), SUBJECT, &device().public().0);
+    let forged = signed_request(
+        &KeyPair::from_seed(&[10; 32]),
+        SUBJECT,
+        device().public().as_bytes(),
+    );
     assert_eq!(
         EnrollmentRequest::from_bytes(&forged),
         Err(EnrollmentError::BadSignature)
     );
     // the layout itself is the reference one: signed by the device it reads back
-    let honest = signed_request(&device(), SUBJECT, &device().public().0);
+    let honest = signed_request(&device(), SUBJECT, device().public().as_bytes());
     assert_eq!(honest, unhex(REQUEST_HEX));
     let mut flipped = unhex(REQUEST_HEX);
     let at = flipped.len() - 70;
@@ -326,7 +330,7 @@ fn a_request_for_another_ticket_or_subject_is_refused() {
 #[test]
 fn another_master_cannot_approve_at_this_desk() {
     let mut d = desk();
-    let stranger = KeyPair::from_seed([11; 32]);
+    let stranger = KeyPair::from_seed(&[11; 32]);
     assert_eq!(
         grant(
             &mut d,
@@ -359,11 +363,11 @@ fn another_master_cannot_approve_at_this_desk() {
 fn the_device_refuses_a_grant_that_is_not_for_its_request() {
     let r = request();
     // another device's certificate from the right master
-    let other = KeyPair::from_seed([10; 32]);
+    let other = KeyPair::from_seed(&[10; 32]);
     let wrong_device = DeviceCert::issue(
         &master(),
         &subject(),
-        other.public().0,
+        *other.public().as_bytes(),
         NOISE,
         GRANT_AT,
         GRANT_NOT_AFTER,
@@ -376,7 +380,7 @@ fn the_device_refuses_a_grant_that_is_not_for_its_request() {
     let wrong_noise = DeviceCert::issue(
         &master(),
         &subject(),
-        device().public().0,
+        *device().public().as_bytes(),
         [0x45; 32],
         GRANT_AT,
         GRANT_NOT_AFTER,
@@ -390,7 +394,7 @@ fn the_device_refuses_a_grant_that_is_not_for_its_request() {
     let wrong_subject = DeviceCert::issue(
         &master(),
         &jane,
-        device().public().0,
+        *device().public().as_bytes(),
         NOISE,
         GRANT_AT,
         GRANT_NOT_AFTER,
@@ -401,11 +405,11 @@ fn the_device_refuses_a_grant_that_is_not_for_its_request() {
         Err(EnrollmentError::GrantMismatch("subject"))
     );
     // the right device, issued by another key
-    let stranger = KeyPair::from_seed([11; 32]);
+    let stranger = KeyPair::from_seed(&[11; 32]);
     let wrong_master = DeviceCert::issue(
         &stranger,
         &subject(),
-        device().public().0,
+        *device().public().as_bytes(),
         NOISE,
         GRANT_AT,
         GRANT_NOT_AFTER,
@@ -642,7 +646,7 @@ fn the_grant_is_for_the_request_whose_code_was_compared() {
     // confirmed value carries A only, so the grant names A's device key
     let mut d = desk();
     let b = EnrollmentRequest::new(
-        &KeyPair::from_seed([10; 32]),
+        &KeyPair::from_seed(&[10; 32]),
         &ticket(),
         NOISE,
         REQUESTED_AT,
@@ -658,7 +662,7 @@ fn the_grant_is_for_the_request_whose_code_was_compared() {
     let cert = d
         .approve(&master(), &confirmed, GRANT_AT, GRANT_NOT_AFTER)
         .unwrap();
-    assert_eq!(cert.device_public(), &device().public().0);
+    assert_eq!(cert.device_public(), device().public().as_bytes());
 }
 
 #[test]

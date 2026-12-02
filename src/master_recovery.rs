@@ -58,7 +58,7 @@ fn key_of(seed: &[u8], expected: &PublicKey) -> Result<KeyPair, MasterRecoveryEr
     }
     let mut buf = Zeroizing::new([0u8; 32]);
     buf.copy_from_slice(seed);
-    let key = KeyPair::from_seed(*buf);
+    let key = KeyPair::from_seed(&buf);
     if key.public() == *expected {
         Ok(key)
     } else {
@@ -135,7 +135,7 @@ impl MasterRecoveryBlob {
     ///
     /// [`MasterRecoveryError::Code`] when the random source is unavailable.
     pub fn seal(seed: &[u8; 32], code: &RecoveryCode) -> Result<Self, MasterRecoveryError> {
-        let master_public = KeyPair::from_seed(*seed).public().0;
+        let master_public = *KeyPair::from_seed(seed).public().as_bytes();
         let sealed =
             seal_secret(code, seed, &aad(&master_public)).map_err(MasterRecoveryError::Code)?;
         Ok(Self {

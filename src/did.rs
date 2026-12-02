@@ -46,9 +46,9 @@ impl Did {
     /// (the multicodec of an Ed25519 public key is 0xed, written as the varint 0xed 0x01)
     #[must_use]
     pub fn key_ed25519(public: &PublicKey) -> Self {
-        let mut bytes = Vec::with_capacity(ED25519_MULTICODEC.len() + public.0.len());
+        let mut bytes = Vec::with_capacity(ED25519_MULTICODEC.len() + public.as_bytes().len());
         bytes.extend_from_slice(&ED25519_MULTICODEC);
-        bytes.extend_from_slice(&public.0);
+        bytes.extend_from_slice(public.as_bytes());
         Self::new("key", &format!("z{}", base58::encode(&bytes)))
     }
 
@@ -80,7 +80,7 @@ impl Did {
         }
         let mut key = [0u8; 32];
         key.copy_from_slice(&bytes[2..]);
-        Ok(PublicKey(key))
+        PublicKey::from_bytes(&key).map_err(|e| refuse(&e.to_string()))
     }
 
     /// Validate that the DID has non-empty method and id.

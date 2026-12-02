@@ -6,7 +6,7 @@
 //! were computed with an independent base58btc implementation (Python, standard library).
 
 use alice_identity::did::Did;
-use alice_sign::PublicKey;
+use alice_sign::{KeyPair, PublicKey};
 
 fn unhex(s: &str) -> [u8; 32] {
     let v: Vec<u8> = (0..s.len() / 2)
@@ -37,7 +37,7 @@ const VECTORS: [(&str, &str); 3] = [
 #[test]
 fn a_public_key_gives_its_did_key() {
     for (did, key) in VECTORS {
-        let d = Did::key_ed25519(&PublicKey(unhex(key)));
+        let d = Did::key_ed25519(&PublicKey::from_bytes(&unhex(key)).expect("a vector key"));
         assert_eq!(d.method, "key");
         assert_eq!(d.to_string(), did);
     }
@@ -48,7 +48,9 @@ fn a_did_key_gives_back_its_public_key() {
     for (did, key) in VECTORS {
         let d = Did::parse(did).expect("a DID");
         assert_eq!(
-            d.ed25519_public_key().expect("an Ed25519 did:key").0,
+            *d.ed25519_public_key()
+                .expect("an Ed25519 did:key")
+                .as_bytes(),
             unhex(key),
             "{did}"
         );
@@ -58,23 +60,40 @@ fn a_did_key_gives_back_its_public_key() {
 #[test]
 fn every_key_round_trips() {
     for seed in 0u8..=255 {
-        let mut k = [seed; 32];
-        k[0] = seed.wrapping_mul(31);
-        k[31] = 0;
-        let back = Did::key_ed25519(&PublicKey(k))
+        let key = KeyPair::from_seed(&[seed; 32]).public();
+        let back = Did::key_ed25519(&key)
             .ed25519_public_key()
             .expect("round trip");
-        assert_eq!(back.0, k);
+        assert_eq!(back.as_bytes(), key.as_bytes());
     }
     // leading zero bytes in the key survive (base58btc writes each as '1' only before the value)
-    let zeros = [0u8; 32];
+    let lead = (0u32..)
+        .map(|i| {
+            let mut seed = [0u8; 32];
+            seed[..4].copy_from_slice(&i.to_be_bytes());
+            KeyPair::from_seed(&seed).public()
+        })
+        .find(|k| k.as_bytes()[0] == 0)
+        .expect("a key with a leading zero byte");
+    let did = Did::key_ed25519(&lead);
     assert_eq!(
-        Did::key_ed25519(&PublicKey(zeros))
-            .ed25519_public_key()
-            .expect("zeros")
-            .0,
-        zeros
+        did.ed25519_public_key().expect("leading zero").as_bytes(),
+        lead.as_bytes()
     );
+}
+
+#[test]
+fn a_did_key_with_a_small_order_key_is_refused() {
+    // the all-zero encoding is a point of order 4: a did:key carrying it names no usable key
+    let mut bytes = vec![0xed, 0x01];
+    bytes.extend_from_slice(&[0u8; 32]);
+    let did = Did::parse(&format!(
+        "did:key:z{}",
+        alice_identity::base58::encode(&bytes)
+    ))
+    .expect("a DID");
+    let err = did.ed25519_public_key().expect_err("small order refused");
+    assert!(err.to_string().contains("small-order"), "{err}");
 }
 
 fn refused(did: &str) -> String {

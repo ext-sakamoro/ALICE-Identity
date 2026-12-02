@@ -21,11 +21,11 @@ const LAW_REF: &[u8] = b"law reference bytes: union(sphere(10.0), box3d(4.0, 4.0
 const PAYLOAD: &[u8] = b"union(sphere(10.0), box3d(4.0, 4.0, 4.0))";
 
 fn master() -> KeyPair {
-    KeyPair::from_seed([7; 32])
+    KeyPair::from_seed(&[7; 32])
 }
 
 fn device() -> KeyPair {
-    KeyPair::from_seed([8; 32])
+    KeyPair::from_seed(&[8; 32])
 }
 
 fn cert() -> DeviceCert {
@@ -33,7 +33,7 @@ fn cert() -> DeviceCert {
     DeviceCert::issue(
         &master(),
         &subject,
-        device().public().0,
+        *device().public().as_bytes(),
         [0x4e; 32],
         1_800_000_000,
         1_800_086_400,
@@ -175,7 +175,7 @@ fn another_signer_purpose_or_master_is_refused() {
     assert!(matches!(
         SignedArtifact::open(
             &good,
-            &KeyPair::from_seed([9; 32]).public(),
+            &KeyPair::from_seed(&[9; 32]).public(),
             CONTEXT,
             NOW,
             Revocation::NoListAvailable

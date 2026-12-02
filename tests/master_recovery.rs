@@ -25,7 +25,7 @@ const AT: u64 = 1_800_000_000;
 const SEED: [u8; 32] = [0x42; 32];
 
 fn original() -> (KeyPair, Did) {
-    let k = KeyPair::from_seed(SEED);
+    let k = KeyPair::from_seed(&SEED);
     let did = Did::key_ed25519(&k.public());
     (k, did)
 }
@@ -119,10 +119,10 @@ fn a_blob_that_claims_this_did_but_holds_another_seed_is_refused() {
     let (k, did) = original();
     let other_seed = [0x43u8; 32];
     let mut ad = alice_identity::master_recovery::MASTER_RECOVERY_CONTEXT.to_vec();
-    ad.extend_from_slice(&k.public().0);
+    ad.extend_from_slice(k.public().as_bytes());
     let sealed =
         alice_crypto::recovery_code::seal_secret(&code(1), &other_seed, &ad).expect("seals");
-    let mut bytes = k.public().0.to_vec();
+    let mut bytes = k.public().as_bytes().to_vec();
     bytes.extend_from_slice(&sealed);
     let blob = MasterRecoveryBlob::from_bytes(&bytes).expect("reads");
     assert_eq!(
@@ -313,7 +313,7 @@ fn a_device_revoked_before_the_loss_stays_revoked_after_recovery() {
     assert!(contact.is_revoked(&pk, &id(1)));
     compared += 3;
     // extend by another master is refused
-    let stranger = KeyPair::from_seed([0x44; 32]);
+    let stranger = KeyPair::from_seed(&[0x44; 32]);
     assert_eq!(
         before.extend(&stranger, AT, &[id(2)]).map(|_| ()),
         Err(RevocationListError::IssuerMismatch)
@@ -345,7 +345,7 @@ fn degenerate_inputs_give_their_stated_errors() {
         );
     }
     // the last sequence cannot be extended
-    let k = KeyPair::from_seed(SEED);
+    let k = KeyPair::from_seed(&SEED);
     let last = RevocationList::issue(&k, u64::MAX, AT, &[id(1)]).unwrap();
     assert!(matches!(
         last.extend(&k, AT, &[id(2)]),

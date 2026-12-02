@@ -314,7 +314,7 @@ pub fn sign_artifact(
     digest: &PayloadDigest,
 ) -> Result<ArtifactSignature, ArtifactError> {
     check_context(context)?;
-    if device.public().0 != *cert.device_public() {
+    if *device.public().as_bytes() != *cert.device_public() {
         return Err(ArtifactError::KeyMismatch);
     }
     if cert.to_bytes().len() > usize::from(u16::MAX) {
@@ -410,8 +410,10 @@ pub fn verify_service_artifact(
 
 /// The signature under the certificate's device key, strictly
 fn verify_signature(sig: &ArtifactSignature) -> Result<(), ArtifactError> {
-    let device = PublicKey(*sig.cert.device_public());
-    if !device.verify_strict(&sig.signed_message(), &Signature(sig.signature)) {
+    // (a device key that is not a valid public key verifies nothing)
+    let verified = PublicKey::from_bytes(sig.cert.device_public())
+        .is_ok_and(|device| device.verify_strict(&sig.signed_message(), &Signature(sig.signature)));
+    if !verified {
         return Err(ArtifactError::BadSignature);
     }
     Ok(())

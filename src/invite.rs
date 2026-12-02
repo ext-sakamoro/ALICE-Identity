@@ -133,7 +133,7 @@ impl Invite {
         let public = master.public();
         let mut invite = Self {
             issuer: Did::key_ed25519(&public),
-            issuer_public: public.0,
+            issuer_public: *public.as_bytes(),
             id: invite_id,
             issued_at,
             not_after,
@@ -219,8 +219,8 @@ impl Invite {
         if invite.not_after <= invite.issued_at {
             return Err(InviteError::InvalidValidity);
         }
-        if !PublicKey(issuer_public)
-            .verify_strict(&invite.signed_message(), &Signature(invite.signature))
+        if !PublicKey::from_bytes(&issuer_public)
+            .is_ok_and(|k| k.verify_strict(&invite.signed_message(), &Signature(invite.signature)))
         {
             return Err(InviteError::BadSignature);
         }
@@ -354,9 +354,9 @@ pub struct InviteRedemptions {
 impl InviteRedemptions {
     /// An empty record for the invites `issuer` signs
     #[must_use]
-    pub const fn new(issuer: PublicKey) -> Self {
+    pub fn new(issuer: PublicKey) -> Self {
         Self {
-            issuer_public: issuer.0,
+            issuer_public: *issuer.as_bytes(),
             spent: SpentIds {
                 spent: BTreeMap::new(),
             },

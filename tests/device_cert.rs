@@ -7,7 +7,7 @@ use alice_identity::device_cert::{
     MAX_SUBJECT_LEN,
 };
 use alice_identity::did::Did;
-use alice_sign::{KeyPair, PublicKey, Signature};
+use alice_sign::{KeyError, KeyPair, PublicKey, Signature};
 
 const ISSUED_AT: u64 = 1_800_000_000;
 const NOT_AFTER: u64 = 1_800_086_400;
@@ -20,7 +20,7 @@ const CERT_ID: [u8; 16] = [
 ];
 
 fn master() -> KeyPair {
-    KeyPair::from_seed([7; 32])
+    KeyPair::from_seed(&[7; 32])
 }
 
 fn subject() -> Did {
@@ -38,7 +38,7 @@ fn expected_body(master: &KeyPair) -> Vec<u8> {
     b.extend_from_slice(&ISSUED_AT.to_be_bytes());
     b.extend_from_slice(&NOT_AFTER.to_be_bytes());
     b.extend_from_slice(&CERT_ID);
-    b.extend_from_slice(&master.public().0);
+    b.extend_from_slice(master.public().as_bytes());
     b
 }
 
@@ -81,7 +81,7 @@ fn the_encoding_is_the_documented_layout_signed_over_the_context() {
             ISSUED_AT,
             NOT_AFTER,
             &CERT_ID,
-            &m.public().0
+            m.public().as_bytes()
         )
     );
 }
@@ -118,7 +118,7 @@ fn it_is_valid_from_issued_at_less_the_skew_leeway_until_just_before_not_after()
 
 #[test]
 fn another_master_is_an_issuer_mismatch() {
-    let other = KeyPair::from_seed([8; 32]).public();
+    let other = KeyPair::from_seed(&[8; 32]).public();
     assert_eq!(
         issued().verify(&other, ISSUED_AT),
         Err(DeviceCertError::IssuerMismatch)
@@ -354,19 +354,11 @@ fn a_weak_master_key_is_refused_even_when_the_lax_equation_holds() {
     bytes.extend_from_slice(&identity);
     bytes.extend_from_slice(&b);
     bytes.extend_from_slice(&s);
-    let weak = PublicKey(identity);
+    // the certificate still decodes, but its issuer key is refused as a public key (small order),
+    // so no key to verify it under can be made
     let c = DeviceCert::from_bytes(&bytes).unwrap();
-    let sig = Signature(c.signature().to_owned());
-    // the oracle's premise, measured: the lax check accepts, the strict one refuses
-    assert!(
-        weak.verify(&c.signed_message(), &sig),
-        "lax check accepts the forged signature"
-    );
-    assert!(!weak.verify_strict(&c.signed_message(), &sig));
-    assert_eq!(
-        c.verify(&weak, ISSUED_AT),
-        Err(DeviceCertError::BadSignature)
-    );
+    assert_eq!(c.issuer_public(), &identity);
+    assert_eq!(PublicKey::from_bytes(&identity), Err(KeyError::SmallOrder));
 }
 
 /// The certificate bytes for the fixed inputs above (master seed [7; 32]), recorded from the
@@ -395,7 +387,7 @@ fn v1_bytes(m: &KeyPair) -> Vec<u8> {
     body.extend_from_slice(&ISSUED_AT.to_be_bytes());
     body.extend_from_slice(&NOT_AFTER.to_be_bytes());
     body.extend_from_slice(&CERT_ID);
-    body.extend_from_slice(&m.public().0);
+    body.extend_from_slice(m.public().as_bytes());
     let mut signed = b"alice-identity device-cert v1".to_vec();
     signed.extend_from_slice(&body);
     let sig = m.sign(&signed).0;
@@ -498,7 +490,7 @@ fn a_decoded_subject_over_the_bound_is_refused() {
     body.extend_from_slice(&ISSUED_AT.to_be_bytes());
     body.extend_from_slice(&NOT_AFTER.to_be_bytes());
     body.extend_from_slice(&CERT_ID);
-    body.extend_from_slice(&m.public().0);
+    body.extend_from_slice(m.public().as_bytes());
     let mut signed = DEVICE_CERT_CONTEXT.to_vec();
     signed.extend_from_slice(&body);
     body.extend_from_slice(&m.sign(&signed).0);

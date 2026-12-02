@@ -181,7 +181,7 @@ mod tests {
 
     #[test]
     fn sign_verify_roundtrip() {
-        let signer = KeyPair::from_seed([1u8; 32]);
+        let signer = KeyPair::from_seed(&[1u8; 32]);
         let payload = b"{\"sub\":\"did:example:alice\",\"iat\":1720000000}";
         let token = sign(payload, &signer);
         let decoded = verify(&token, &signer.public()).expect("verify should succeed");
@@ -190,7 +190,7 @@ mod tests {
 
     #[test]
     fn tampered_payload_fails_verification() {
-        let signer = KeyPair::from_seed([1u8; 32]);
+        let signer = KeyPair::from_seed(&[1u8; 32]);
         let token = sign(b"{\"sub\":\"alice\"}", &signer);
         let mut parts: Vec<&str> = token.split('.').collect();
         let bad_payload = b64url_encode(b"{\"sub\":\"attacker\"}");
@@ -201,15 +201,15 @@ mod tests {
 
     #[test]
     fn wrong_key_fails_verification() {
-        let a = KeyPair::from_seed([1u8; 32]);
-        let b = KeyPair::from_seed([2u8; 32]);
+        let a = KeyPair::from_seed(&[1u8; 32]);
+        let b = KeyPair::from_seed(&[2u8; 32]);
         let token = sign(b"payload", &a);
         assert!(verify(&token, &b.public()).is_none());
     }
 
     #[test]
     fn token_with_four_segments_is_rejected() {
-        let signer = KeyPair::from_seed([1u8; 32]);
+        let signer = KeyPair::from_seed(&[1u8; 32]);
         let token = sign(b"payload", &signer);
         let broken = format!("{token}.extra");
         assert!(verify(&broken, &signer.public()).is_none());
@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn token_with_short_signature_is_rejected() {
-        let signer = KeyPair::from_seed([1u8; 32]);
+        let signer = KeyPair::from_seed(&[1u8; 32]);
         let mut token = sign(b"payload", &signer);
         // Truncate the signature segment.
         let last_dot = token.rfind('.').unwrap();

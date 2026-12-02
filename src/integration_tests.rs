@@ -39,7 +39,7 @@ fn did_carol() -> Did {
 }
 
 fn issuer_key(seed: u8) -> KeyPair {
-    KeyPair::from_seed([seed; 32])
+    KeyPair::from_seed(&[seed; 32])
 }
 
 /// A credential of `issuer` about `subject`: three claims, valid in [1000, 5000)

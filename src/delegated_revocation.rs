@@ -289,7 +289,9 @@ fn signed_by(list: &RevocationList, delegate: &DeviceCert) -> Result<(), Delegat
     if list.issuer_public() != delegate.device_public() {
         return Err(DelegatedRevocationError::WrongSigner);
     }
-    list.verify(&PublicKey(*delegate.device_public()))
+    let key = PublicKey::from_bytes(delegate.device_public())
+        .map_err(|_| DelegatedRevocationError::BadSignature)?;
+    list.verify(&key)
         .map_err(|_| DelegatedRevocationError::BadSignature)
 }
 
@@ -541,7 +543,7 @@ impl DelegatedRevocations {
             Some(k) => {
                 b.push(1);
                 // the lengths were checked to fit when the state was kept (`Kept::new`)
-                b.extend_from_slice(&k.master.0);
+                b.extend_from_slice(k.master.as_bytes());
                 b.extend_from_slice(&k.epoch().to_be_bytes());
                 b.extend_from_slice(&k.list.sequence().to_be_bytes());
                 b.extend_from_slice(&k.cert_len.to_be_bytes());
@@ -656,7 +658,8 @@ impl<'a> Reader<'a> {
     }
 
     fn state(&mut self) -> Result<Kept, DelegatedRevocationError> {
-        let master = PublicKey(self.take_array("master")?);
+        let master = PublicKey::from_bytes(&self.take_array("master")?)
+            .map_err(|_| DelegatedRevocationError::Malformed("master"))?;
         let epoch = self.u64("epoch")?;
         let sequence = self.u64("sequence")?;
         let cert_len = u16::from_be_bytes(self.take_array("certificate length")?);
@@ -681,7 +684,7 @@ impl<'a> Reader<'a> {
         if list.sequence() != sequence {
             return Err(DelegatedRevocationError::Malformed("sequence"));
         }
-        if delegate.issuer_public() != &master.0 {
+        if delegate.issuer_public() != master.as_bytes() {
             return Err(DelegatedRevocationError::Malformed("certificate issuer"));
         }
         Kept::new(master, delegate, list)

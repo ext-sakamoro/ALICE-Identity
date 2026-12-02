@@ -310,7 +310,7 @@ impl DeviceCert {
             issued_at,
             not_after,
             device_id,
-            issuer_public: master.public().0,
+            issuer_public: *master.public().as_bytes(),
             signature: [0; SIGNATURE],
         };
         cert.signature = master.sign(&cert.signed_message()).0;
@@ -443,7 +443,7 @@ impl DeviceCert {
         if self.version != DEVICE_CERT_VERSION {
             return Err(DeviceCertError::UnsupportedVersion(self.version));
         }
-        if self.issuer_public != master.0 {
+        if self.issuer_public != *master.as_bytes() {
             return Err(DeviceCertError::IssuerMismatch);
         }
         if !master.verify_strict(&self.signed_message(), &Signature(self.signature)) {

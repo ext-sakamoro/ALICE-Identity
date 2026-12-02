@@ -79,6 +79,6 @@ impl MasterKeyResolver for DidResolver {
             .as_slice()
             .try_into()
             .map_err(|_| ResolveError::InvalidMasterKey)?;
-        Ok(PublicKey(key))
+        PublicKey::from_bytes(&key).map_err(|_| ResolveError::InvalidMasterKey)
     }
 }

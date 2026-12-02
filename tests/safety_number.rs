@@ -13,7 +13,7 @@ const DIGITS: &str = "7986544437176499662269712655919431356079749014816523246589
 const BYTES_HEX: &str = include_str!("data/safety_number_bytes.hex");
 
 fn key(seed: u8) -> PublicKey {
-    KeyPair::from_seed([seed; 32]).public()
+    KeyPair::from_seed(&[seed; 32]).public()
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -56,12 +56,20 @@ fn every_one_bit_change_of_either_key_changes_the_number() {
     let a = key(1);
     let b = key(2);
     let base = safety_number(&a, &b).unwrap();
-    let mut compared = 0;
+    let (mut compared, mut refused) = (0, 0);
     for party in 0..2 {
         for bit in 0..256 {
-            let mut bytes = if party == 0 { a.0 } else { b.0 };
+            let mut bytes = if party == 0 {
+                *a.as_bytes()
+            } else {
+                *b.as_bytes()
+            };
             bytes[bit / 8] ^= 1 << (bit % 8);
-            let flipped = PublicKey(bytes);
+            // (a flip that leaves no valid public key is not a key a party can hold)
+            let Ok(flipped) = PublicKey::from_bytes(&bytes) else {
+                refused += 1;
+                continue;
+            };
             let n = if party == 0 {
                 safety_number(&flipped, &b)
             } else {
@@ -73,7 +81,11 @@ fn every_one_bit_change_of_either_key_changes_the_number() {
             compared += 1;
         }
     }
-    assert_eq!(compared, 512);
+    assert_eq!(compared + refused, 512);
+    assert!(
+        compared >= 128,
+        "only {compared} of 512 flips gave a valid key"
+    );
 }
 
 #[test]

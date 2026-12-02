@@ -26,7 +26,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 fn master() -> KeyPair {
-    KeyPair::from_seed([7; 32])
+    KeyPair::from_seed(&[7; 32])
 }
 
 fn cert(subject: &str, device: [u8; 32], issued_at: u64, not_after: u64) -> DeviceCert {
@@ -123,7 +123,7 @@ fn signed_with_id(m: &KeyPair, version: u8, id: [u8; 16]) -> Vec<u8> {
     body.extend_from_slice(&ISSUED_AT.to_be_bytes());
     body.extend_from_slice(&NOT_AFTER.to_be_bytes());
     body.extend_from_slice(&id);
-    body.extend_from_slice(&m.public().0);
+    body.extend_from_slice(m.public().as_bytes());
     let mut signed = DEVICE_CERT_CONTEXT.to_vec();
     signed.extend_from_slice(&body);
     let sig = m.sign(&signed).0;

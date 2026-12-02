@@ -147,7 +147,7 @@ pub(crate) fn did_key_matches(
     let key = subject
         .ed25519_public_key()
         .map_err(|_| DidKeyMismatch::NotDidKey)?;
-    if key.0 == *master_public {
+    if *key.as_bytes() == *master_public {
         Ok(())
     } else {
         Err(DidKeyMismatch::OtherKey)
@@ -192,8 +192,9 @@ fn check_contents(
         if list.issuer_public() != master_public {
             return Err(ContactCardError::RevocationIssuerMismatch);
         }
-        list.verify(&PublicKey(*master_public))
-            .map_err(ContactCardError::Revocation)?;
+        let master =
+            PublicKey::from_bytes(master_public).map_err(|_| ContactCardError::BadSignature)?;
+        list.verify(&master).map_err(ContactCardError::Revocation)?;
         if let Some(i) = certs.iter().position(|c| list.contains(&c.device_id())) {
             return Err(ContactCardError::RevokedCert(i));
         }
@@ -217,10 +218,10 @@ impl ContactCard {
     ) -> Result<Self, ContactCardError> {
         let public = master.public();
         let subject = Did::key_ed25519(&public);
-        check_contents(&subject, &public.0, certs, revocations)?;
+        check_contents(&subject, public.as_bytes(), certs, revocations)?;
         let mut card = Self {
             subject,
-            master_public: public.0,
+            master_public: *public.as_bytes(),
             issued_at,
             device_certs: certs.to_vec(),
             revocations: revocations.cloned(),
@@ -340,7 +341,9 @@ impl ContactCard {
         if card.to_bytes() != bytes {
             return Err(ContactCardError::Malformed("not the canonical encoding"));
         }
-        if !PublicKey(master_public).verify_strict(&card.signed_message(), &Signature(signature)) {
+        if !PublicKey::from_bytes(&master_public)
+            .is_ok_and(|k| k.verify_strict(&card.signed_message(), &Signature(signature)))
+        {
             return Err(ContactCardError::BadSignature);
         }
         check_contents(
@@ -358,7 +361,8 @@ impl ContactCard {
     /// # Errors
     /// [`ContactCardError::Cert`] with the index of the first certificate that does not verify
     pub fn verify(&self, now: u64) -> Result<(), ContactCardError> {
-        let master = PublicKey(self.master_public);
+        let master = PublicKey::from_bytes(&self.master_public)
+            .map_err(|_| ContactCardError::BadSignature)?;
         for (i, c) in self.device_certs.iter().enumerate() {
             c.verify(&master, now)
                 .map_err(|e| ContactCardError::Cert(i, e))?;

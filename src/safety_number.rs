@@ -66,10 +66,10 @@ fn party(public: &PublicKey) -> ([u8; 32], String) {
     first.extend_from_slice(SAFETY_NUMBER_CONTEXT);
     first.extend_from_slice(&len.to_be_bytes());
     first.extend_from_slice(did.as_bytes());
-    first.extend_from_slice(&public.0);
+    first.extend_from_slice(public.as_bytes());
     let mut h = digest(&first);
     let mut next = [0u8; 64];
-    next[32..].copy_from_slice(&public.0);
+    next[32..].copy_from_slice(public.as_bytes());
     for _ in 0..SAFETY_NUMBER_ITERATIONS {
         next[..32].copy_from_slice(&h);
         h = digest(&next);
@@ -89,7 +89,7 @@ fn party(public: &PublicKey) -> ([u8; 32], String) {
 /// # Errors
 /// [`SafetyNumberError::SameParty`] when `a` and `b` are the same key
 pub fn safety_number(a: &PublicKey, b: &PublicKey) -> Result<SafetyNumber, SafetyNumberError> {
-    if a.0 == b.0 {
+    if *a.as_bytes() == *b.as_bytes() {
         return Err(SafetyNumberError::SameParty);
     }
     let (ha, da) = party(a);

@@ -165,7 +165,7 @@ mod tests {
 
     #[test]
     fn did_document_has_single_verification_method() {
-        let kp = KeyPair::from_seed([1u8; 32]);
+        let kp = KeyPair::from_seed(&[1u8; 32]);
         let doc = DidDocument::new("did:example:alice", kp.public());
         assert_eq!(doc.verification_methods.len(), 1);
         assert!(doc.method_by_fragment("keys-1").is_some());
@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn method_by_fragment_returns_none_for_unknown() {
-        let kp = KeyPair::from_seed([1u8; 32]);
+        let kp = KeyPair::from_seed(&[1u8; 32]);
         let doc = DidDocument::new("did:example:alice", kp.public());
         assert!(doc.method_by_fragment("keys-2").is_none());
     }
@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn signed_claim_verifies_under_issuer() {
-        let issuer = KeyPair::from_seed([1u8; 32]);
+        let issuer = KeyPair::from_seed(&[1u8; 32]);
         let mut claims = ClaimSet::new("did:example:alice");
         claims.insert("degree", "PhD");
         let signed = SignedClaim::issue(&issuer, claims);
@@ -201,7 +201,7 @@ mod tests {
 
     #[test]
     fn tampered_claim_breaks_signature() {
-        let issuer = KeyPair::from_seed([1u8; 32]);
+        let issuer = KeyPair::from_seed(&[1u8; 32]);
         let mut claims = ClaimSet::new("did:example:alice");
         claims.insert("degree", "PhD");
         let mut signed = SignedClaim::issue(&issuer, claims);
@@ -211,8 +211,8 @@ mod tests {
 
     #[test]
     fn wrong_issuer_key_rejects() {
-        let issuer = KeyPair::from_seed([1u8; 32]);
-        let other = KeyPair::from_seed([2u8; 32]);
+        let issuer = KeyPair::from_seed(&[1u8; 32]);
+        let other = KeyPair::from_seed(&[2u8; 32]);
         let mut claims = ClaimSet::new("did:example:alice");
         claims.insert("k", "v");
         let signed = SignedClaim::issue(&issuer, claims);
@@ -221,7 +221,7 @@ mod tests {
 
     #[test]
     fn empty_claim_set_still_verifies() {
-        let issuer = KeyPair::from_seed([1u8; 32]);
+        let issuer = KeyPair::from_seed(&[1u8; 32]);
         let signed = SignedClaim::issue(&issuer, ClaimSet::new("did:example:alice"));
         assert!(signed.verify());
     }

@@ -22,12 +22,12 @@ const NOISE: [u8; 32] = [0x4e; 32];
 
 /// A test fixture, never a production key: the operator's master key of these tests
 fn master() -> KeyPair {
-    KeyPair::from_seed([0x5a; 32])
+    KeyPair::from_seed(&[0x5a; 32])
 }
 
 /// A test fixture: the service's signing key
 fn signing() -> [u8; 32] {
-    KeyPair::from_seed([0x11; 32]).public().0
+    *KeyPair::from_seed(&[0x11; 32]).public().as_bytes()
 }
 
 fn issued() -> DeviceCert {
@@ -66,7 +66,7 @@ fn hand_signed(m: &KeyPair, subject: &Did, issued_at: u64, not_after: u64) -> De
     body.extend_from_slice(&issued_at.to_be_bytes());
     body.extend_from_slice(&not_after.to_be_bytes());
     body.extend_from_slice(DeviceId::derive(subject, &signing()).unwrap().as_bytes());
-    body.extend_from_slice(&m.public().0);
+    body.extend_from_slice(m.public().as_bytes());
     let mut signed = DEVICE_CERT_CONTEXT.to_vec();
     signed.extend_from_slice(&body);
     body.extend_from_slice(&m.sign(&signed).0);
@@ -230,7 +230,7 @@ fn the_recorded_bytes_verify_as_the_service_certificate() {
 
 #[test]
 fn another_master_is_an_issuer_mismatch() {
-    let other = KeyPair::from_seed([0x5b; 32]);
+    let other = KeyPair::from_seed(&[0x5b; 32]);
     assert_eq!(
         verify_service_cert(
             &issued(),

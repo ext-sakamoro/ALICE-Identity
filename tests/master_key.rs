@@ -33,24 +33,28 @@ fn resolver_with(keys: Vec<PublicKeyEntry>) -> DidResolver {
 
 #[test]
 fn the_master_entry_resolves_to_its_key() {
-    let master = KeyPair::from_seed([7; 32]).public();
-    let other = KeyPair::from_seed([8; 32]).public();
+    let master = KeyPair::from_seed(&[7; 32]).public();
+    let other = KeyPair::from_seed(&[8; 32]).public();
     let r = resolver_with(vec![
-        entry(&format!("{}#keys-1", did()), &did(), other.0.to_vec()),
+        entry(
+            &format!("{}#keys-1", did()),
+            &did(),
+            other.as_bytes().to_vec(),
+        ),
         entry(
             &format!("{}{MASTER_KEY_FRAGMENT}", did()),
             &did(),
-            master.0.to_vec(),
+            master.as_bytes().to_vec(),
         ),
     ]);
     assert_eq!(MASTER_KEY_FRAGMENT, "#master");
     let got: PublicKey = r.master_key(&did()).unwrap();
-    assert_eq!(got.0, master.0);
+    assert_eq!(*got.as_bytes(), *master.as_bytes());
 }
 
 #[test]
 fn missing_deactivated_absent_ambiguous_and_invalid_masters_are_errors() {
-    let k = KeyPair::from_seed([7; 32]).public().0.to_vec();
+    let k = KeyPair::from_seed(&[7; 32]).public().as_bytes().to_vec();
     let m = format!("{}#master", did());
     assert_eq!(
         DidResolver::new().master_key(&did()),
@@ -96,7 +100,7 @@ fn missing_deactivated_absent_ambiguous_and_invalid_masters_are_errors() {
 #[test]
 fn another_dids_master_entry_does_not_count() {
     // an entry named `<other did>#master` inside this document is not this DID's master key
-    let k = KeyPair::from_seed([7; 32]).public().0.to_vec();
+    let k = KeyPair::from_seed(&[7; 32]).public().as_bytes().to_vec();
     let r = resolver_with(vec![entry("did:alice:other#master", &did(), k)]);
     assert_eq!(r.master_key(&did()), Err(ResolveError::NoMasterKey));
 }

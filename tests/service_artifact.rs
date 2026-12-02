@@ -27,19 +27,19 @@ const CONTEXT: &[u8] = b"example-test/handshake/v1";
 
 /// A test fixture, never a production key: the operator's master key
 fn master() -> KeyPair {
-    KeyPair::from_seed([0x5a; 32])
+    KeyPair::from_seed(&[0x5a; 32])
 }
 
 /// A test fixture: the service's signing key
 fn service_key() -> KeyPair {
-    KeyPair::from_seed([0x11; 32])
+    KeyPair::from_seed(&[0x11; 32])
 }
 
 fn service_cert_of(service: &str) -> DeviceCert {
     issue_service_cert(
         &master(),
         service,
-        service_key().public().0,
+        *service_key().public().as_bytes(),
         NOISE,
         ISSUED_AT,
         NOT_AFTER,
@@ -50,7 +50,7 @@ fn service_cert_of(service: &str) -> DeviceCert {
 /// A certificate for `subject` with `service_key()` laid out by hand (the documented version 3
 /// layout) and signed by `m`: the way to make a correctly signed certificate no issuing function makes
 fn hand_signed(m: &KeyPair, subject: &Did, issued_at: u64, not_after: u64) -> DeviceCert {
-    let key = service_key().public().0;
+    let key = *service_key().public().as_bytes();
     let text = subject.to_string();
     let mut body = vec![3u8];
     body.extend_from_slice(&u16::try_from(text.len()).unwrap().to_be_bytes());
@@ -60,7 +60,7 @@ fn hand_signed(m: &KeyPair, subject: &Did, issued_at: u64, not_after: u64) -> De
     body.extend_from_slice(&issued_at.to_be_bytes());
     body.extend_from_slice(&not_after.to_be_bytes());
     body.extend_from_slice(DeviceId::derive(subject, &key).unwrap().as_bytes());
-    body.extend_from_slice(&m.public().0);
+    body.extend_from_slice(m.public().as_bytes());
     let mut signed = DEVICE_CERT_CONTEXT.to_vec();
     signed.extend_from_slice(&body);
     body.extend_from_slice(&m.sign(&signed).0);
@@ -117,7 +117,7 @@ fn a_person_certificate_is_not_a_service() {
         let cert = DeviceCert::issue(
             &m,
             subject,
-            service_key().public().0,
+            *service_key().public().as_bytes(),
             NOISE,
             ISSUED_AT,
             NOT_AFTER,
@@ -165,7 +165,7 @@ fn the_certificate_window_and_issuer_are_checked() {
         check(&sig, SERVICE, NOT_AFTER),
         Err(ArtifactError::Cert(DeviceCertError::Expired { .. }))
     ));
-    let other = KeyPair::from_seed([0x77; 32]);
+    let other = KeyPair::from_seed(&[0x77; 32]);
     assert_eq!(
         verify_service_artifact(
             &sig,
@@ -271,7 +271,7 @@ fn the_certificate_is_checked_before_the_signature() {
     let person = DeviceCert::issue(
         &m,
         &Did::key_ed25519(&m.public()),
-        service_key().public().0,
+        *service_key().public().as_bytes(),
         NOISE,
         ISSUED_AT,
         NOT_AFTER,

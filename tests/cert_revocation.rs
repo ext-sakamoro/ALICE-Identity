@@ -7,12 +7,12 @@ use alice_identity::cert_revocation::{
 };
 use alice_identity::device_cert::{DeviceCert, DeviceId};
 use alice_identity::did::Did;
-use alice_sign::{KeyPair, PublicKey, Signature};
+use alice_sign::{KeyError, KeyPair, PublicKey};
 
 const AT: u64 = 1_800_000_000;
 
 fn master() -> KeyPair {
-    KeyPair::from_seed([7; 32])
+    KeyPair::from_seed(&[7; 32])
 }
 
 fn id(n: u8) -> DeviceId {
@@ -21,7 +21,7 @@ fn id(n: u8) -> DeviceId {
 
 fn expected_body(master: &KeyPair, sequence: u64, ids: &[DeviceId]) -> Vec<u8> {
     let mut b = vec![1u8];
-    b.extend_from_slice(&master.public().0);
+    b.extend_from_slice(master.public().as_bytes());
     b.extend_from_slice(&sequence.to_be_bytes());
     b.extend_from_slice(&AT.to_be_bytes());
     b.extend_from_slice(&u32::try_from(ids.len()).unwrap().to_be_bytes());
@@ -56,7 +56,7 @@ fn the_encoding_is_the_documented_layout_with_ids_sorted_and_merged() {
     assert_eq!(l.revoked(), [id(2), id(5), id(9)]);
     assert_eq!(
         (l.version(), l.issuer_public(), l.sequence(), l.issued_at()),
-        (1, &m.public().0, 3, AT)
+        (1, m.public().as_bytes(), 3, AT)
     );
     assert_eq!(RevocationList::from_bytes(&l.to_bytes()).unwrap(), l);
     assert!(l.contains(&id(5)) && l.contains(&id(9)) && !l.contains(&id(3)));
@@ -77,7 +77,7 @@ fn verify_is_strict_and_checks_the_issuer_and_the_context() {
     let l = RevocationList::issue(&m, 1, AT, &[id(1)]).unwrap();
     assert_eq!(l.verify(&m.public()), Ok(()));
     assert_eq!(
-        l.verify(&KeyPair::from_seed([8; 32]).public()),
+        l.verify(&KeyPair::from_seed(&[8; 32]).public()),
         Err(RevocationListError::IssuerMismatch)
     );
     // every byte of the body after the issuer, and of the signature
@@ -150,14 +150,11 @@ fn a_weak_master_key_is_refused() {
     s[0] = 1;
     body.extend_from_slice(&b);
     body.extend_from_slice(&s);
+    // the list still decodes, but its issuer key is refused as a public key (small order), so no
+    // key to verify it under can be made
     let l = RevocationList::from_bytes(&body).unwrap();
-    let weak = PublicKey(identity);
-    let sig = Signature(l.signature().to_owned());
-    assert!(
-        weak.verify(&l.signed_message(), &sig),
-        "the lax check accepts it"
-    );
-    assert_eq!(l.verify(&weak), Err(RevocationListError::BadSignature));
+    assert_eq!(l.issuer_public(), &identity);
+    assert_eq!(PublicKey::from_bytes(&identity), Err(KeyError::SmallOrder));
 }
 
 #[test]
@@ -250,7 +247,7 @@ fn a_different_list_with_the_same_sequence_is_a_conflict_and_the_kept_one_stays(
 #[test]
 fn an_unverified_list_is_not_kept() {
     let m = master();
-    let other = KeyPair::from_seed([8; 32]);
+    let other = KeyPair::from_seed(&[8; 32]);
     let mut r = CertRevocations::new();
     // signed by another key, offered under this master
     assert_eq!(
@@ -267,7 +264,7 @@ fn an_unverified_list_is_not_kept() {
 #[test]
 fn lists_of_different_masters_are_kept_apart() {
     let a = master();
-    let b = KeyPair::from_seed([8; 32]);
+    let b = KeyPair::from_seed(&[8; 32]);
     let mut r = CertRevocations::new();
     r.accept(
         RevocationList::issue(&a, 1, AT, &[id(1)]).unwrap(),
@@ -297,7 +294,7 @@ fn a_certificate_is_revoked_by_its_issuers_list() {
     .unwrap();
     assert!(r.revokes(&c));
     // the same id under another master's list does not revoke it
-    let other = KeyPair::from_seed([8; 32]);
+    let other = KeyPair::from_seed(&[8; 32]);
     let mut r2 = CertRevocations::new();
     r2.accept(
         RevocationList::issue(&other, 1, AT, &[c.device_id()]).unwrap(),

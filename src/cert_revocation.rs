@@ -133,7 +133,7 @@ impl RevocationList {
         }
         let mut list = Self {
             version: REVOCATION_LIST_VERSION,
-            issuer_public: master.public().0,
+            issuer_public: *master.public().as_bytes(),
             sequence,
             issued_at,
             revoked: ids,
@@ -172,7 +172,7 @@ impl RevocationList {
         issued_at: u64,
         more: &[DeviceId],
     ) -> Result<Self, RevocationListError> {
-        if master.public().0 != self.issuer_public {
+        if *master.public().as_bytes() != self.issuer_public {
             return Err(RevocationListError::IssuerMismatch);
         }
         let sequence = self
@@ -260,7 +260,7 @@ impl RevocationList {
         if self.version != REVOCATION_LIST_VERSION {
             return Err(RevocationListError::UnsupportedVersion(self.version));
         }
-        if self.issuer_public != master.0 {
+        if self.issuer_public != *master.as_bytes() {
             return Err(RevocationListError::IssuerMismatch);
         }
         if !master.verify_strict(&self.signed_message(), &Signature(self.signature)) {
@@ -363,7 +363,7 @@ impl CertRevocations {
         master: &PublicKey,
     ) -> Result<Accepted, RevocationListError> {
         list.verify(master)?;
-        match self.lists.get(&master.0) {
+        match self.lists.get(master.as_bytes()) {
             Some(kept) if kept.sequence > list.sequence => Ok(Accepted::Older),
             Some(kept) if kept.sequence == list.sequence => {
                 if *kept == list {
@@ -381,11 +381,11 @@ impl CertRevocations {
                         device_id: *dropped,
                     });
                 }
-                self.lists.insert(master.0, list);
+                self.lists.insert(*master.as_bytes(), list);
                 Ok(Accepted::Replaced)
             }
             None => {
-                self.lists.insert(master.0, list);
+                self.lists.insert(*master.as_bytes(), list);
                 Ok(Accepted::Replaced)
             }
         }
@@ -395,27 +395,31 @@ impl CertRevocations {
     /// has checked that `master` vouches for the signer); a view for [`crate::artifact::Revocation`]
     pub(crate) fn with_list(master: &PublicKey, list: RevocationList) -> Self {
         let mut lists = BTreeMap::new();
-        lists.insert(master.0, list);
+        lists.insert(*master.as_bytes(), list);
         Self { lists }
     }
 
     /// The sequence of the list kept for `master`, if any
     #[must_use]
     pub fn sequence(&self, master: &PublicKey) -> Option<u64> {
-        self.lists.get(&master.0).map(RevocationList::sequence)
+        self.lists
+            .get(master.as_bytes())
+            .map(RevocationList::sequence)
     }
 
     /// Whether the newest list of `master` revokes `device_id` (no list: not revoked)
     #[must_use]
     pub fn is_revoked(&self, master: &PublicKey, device_id: &DeviceId) -> bool {
         self.lists
-            .get(&master.0)
+            .get(master.as_bytes())
             .is_some_and(|l| l.contains(device_id))
     }
 
     /// Whether the newest list of the certificate's issuer revokes it
     #[must_use]
     pub fn revokes(&self, cert: &DeviceCert) -> bool {
-        self.is_revoked(&PublicKey(*cert.issuer_public()), &cert.device_id())
+        self.lists
+            .get(cert.issuer_public())
+            .is_some_and(|l| l.contains(&cert.device_id()))
     }
 }
