@@ -178,3 +178,11 @@ mutant = "measured 2026-10-25, reverted: ci.yml's env RUSTFLAGS `.github/workflo
 since = ""
 note = "the static scan covers the files of this repository and the dynamic check covers the builds CI runs on ubuntu and macOS; a flag passed by a consumer's own build is outside both."
 reference_repo = "ALICE-DB"
+
+[G15]
+status = "unverified"
+evidence = []
+mutant = ""
+since = ""
+note = "not adopted yet: this repository's CI does not run ALICE-Law's scripts/surface_claims_check.py, and [package.metadata.alice] surfaces is not declared. ALICE-Law's conformance/surface-claims-baseline.toml holds this repository's current findings (readme 1, undeclared 2); adoption declares the surfaces, aligns the README surface table and adds the CI step that runs the check, and lowers those counts to 0"
+reference_repo = "ALICE-Law"
