@@ -19,6 +19,7 @@ Decentralized identity (DID) — self-sovereign identity as DAG trust graphs.
 - **Contact cards**: what one person hands another to reach their devices — the identity's `did:key`, its master key, its device certificates and its revocation list, signed by the master key, with no field a person fills in (no name, picture or address). Text form `ALICE-CARD:1:` + upper-case base32 (fits a QR code's alphanumeric mode) and an 8-character short code two people read to each other (`ContactCard`)
 - **Invites**: a signed, single-use invite (`did:key`, a 16-byte id the caller draws, a validity window); the issuer's `InviteRedemptions` accepts each invite once, cancels one before use, and prunes expired records (`Invite`, `InviteRedemptions`)
 - **Safety numbers**: 60 digits both people compute from their two master keys, identical on both sides and different when either key differs in any bit, plus a 64-byte form for comparing by QR code (`safety_number`)
+- **Short codes people type**: Crockford base32 text of any bytes with an optional mod-37 check symbol; decoding reads lower case, `O` as `0`, `I` and `L` as `1`, and ignores `-`, and the check symbol refuses every single changed symbol and every swap of two adjacent symbols (`base32::crockford_encode_checked`, `base32::crockford_decode_checked`)
 - **No network, no clock**: creating identities, certificates, cards, invites and safety numbers calls no network and reads no clock (the caller passes `now`); `tests/no_network.rs` scans the sources
 
 ## Usage
