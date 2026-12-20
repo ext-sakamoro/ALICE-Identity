@@ -297,6 +297,30 @@ class = "encoded text"
 reason = "the RFC 4648 base32 text of the caller's bytes (contact card and invite text forms)"
 
 [[function]]
+file = "src/base32.rs"
+name = "crockford_encode"
+class = "encoded text"
+reason = "the Crockford base32 text of the caller's bytes, one canonical spelling"
+
+[[function]]
+file = "src/base32.rs"
+name = "crockford_decode"
+class = "encoded text"
+reason = "the bytes of a Crockford base32 text read with the specification's alternative spellings, refusing other characters, symbol counts and trailing bits"
+
+[[function]]
+file = "src/base32.rs"
+name = "crockford_encode_checked"
+class = "encoded text"
+reason = "the Crockford base32 text of the caller's bytes followed by its mod-37 check symbol"
+
+[[function]]
+file = "src/base32.rs"
+name = "crockford_decode_checked"
+class = "encoded text"
+reason = "the bytes of a Crockford base32 text whose mod-37 check symbol matches, refusing any other text"
+
+[[function]]
 file = "src/contact_card.rs"
 name = "from_bytes"
 class = "contact card"
